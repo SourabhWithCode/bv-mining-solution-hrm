@@ -85,6 +85,19 @@
           <article class="finance-warning"><span>Pending payments</span><strong id="financePendingPayments">Loading…</strong><small>Unpaid expenses</small></article>
           <article class="finance-warning"><span>Pending salaries</span><strong id="financePendingSalaries">Loading…</strong><small>Unpaid payroll records</small></article>
         </div>
+        <div class="finance-charts" aria-label="Financial charts">
+          <article class="finance-chart-card">
+            <div class="finance-chart-heading"><h3>Cash and bank balance</h3><span>As of selected date</span></div>
+            <div class="finance-pie-layout">
+              <div class="finance-pie" id="financeBalancePie" role="img" aria-label="Cash and bank balance chart"></div>
+              <ul class="finance-legend" id="financeBalanceLegend" aria-label="Balance chart values"><li>Loading balances…</li></ul>
+            </div>
+          </article>
+          <article class="finance-chart-card">
+            <div class="finance-chart-heading"><h3>Income and outflow</h3><span id="financeChartDate">Selected date</span></div>
+            <div class="finance-columns" id="financeFlowColumns" role="img" aria-label="Income and outflow column chart"></div>
+          </article>
+        </div>
       </section>
       <section>
         <div class="sectionhead">

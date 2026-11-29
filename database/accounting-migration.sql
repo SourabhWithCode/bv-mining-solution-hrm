@@ -71,8 +71,10 @@ create table if not exists public.accounting_transactions (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint accounting_transaction_shape check (
-    (transaction_type = 'income' and payment_status in ('received','pending') and source_account_id is null and destination_account_id is not null)
-    or (transaction_type = 'expense' and payment_status in ('paid','pending') and source_account_id is not null and destination_account_id is null)
+    (transaction_type = 'income' and payment_status = 'received' and source_account_id is null and destination_account_id is not null)
+    or (transaction_type = 'income' and payment_status = 'pending' and source_account_id is null)
+    or (transaction_type = 'expense' and payment_status = 'paid' and source_account_id is not null and destination_account_id is null)
+    or (transaction_type = 'expense' and payment_status = 'pending' and destination_account_id is null)
     or (transaction_type = 'transfer' and payment_status = 'completed' and source_account_id is not null and destination_account_id is not null and source_account_id <> destination_account_id)
   ),
   constraint accounting_category_nonempty check (length(trim(category)) > 0)

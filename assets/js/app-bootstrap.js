@@ -191,10 +191,10 @@
   async function loadCache(page){
     const memberPages=new Set(['index.html','employee-records.html','employees-data.html','shift-dashboard.html','mining-report.html','attendance.html','monthly-attendance.html','leave.html','samaan-issue.html','ppe-issue-records.html','ppe-stock.html','reports.html']);
     const schedulePages=new Set(['index.html','shift-dashboard.html','mining-report.html','attendance.html','reports.html']);
-    const attendancePages=new Set(['index.html','attendance.html','reports.html']);
+    const attendancePages=new Set(['attendance.html','monthly-attendance.html','reports.html']);
     const leavePages=new Set(['index.html','leave.html','reports.html']);
-    const inventoryPages=new Set(['index.html','samaan-issue.html','ppe-issue-records.html','ppe-stock.html','reports.html']);
-    const movementPages=new Set(['index.html','samaan-issue.html','ppe-stock.html','reports.html']);
+    const inventoryPages=new Set(['samaan-issue.html','ppe-issue-records.html','ppe-stock.html','reports.html']);
+    const movementPages=new Set(['samaan-issue.html','ppe-stock.html','reports.html']);
     const overtimePages=new Set(['index.html','shift-dashboard.html','reports.html']);
     const needsMembers=memberPages.has(page),needsFullEmployees=['employee-records.html','employees-data.html'].includes(page);
     const needSchedule=schedulePages.has(page),needAttendance=attendancePages.has(page),needLeave=leavePages.has(page);

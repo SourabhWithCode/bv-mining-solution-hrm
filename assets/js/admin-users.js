@@ -206,7 +206,8 @@
       });
       if(!updated?.pageAccess||!sameAccess(updated.pageAccess,requestedPageAccess))throw new Error('The deployed admin-manage-user function did not confirm these page permissions. Deploy the latest function, then save again.');
       dialog.close();
-      setMessage(feedback, `Updated ${updated.email}: ${roleName[updated.role] || updated.role} and page access.`);
+      const sessionNotice=updated.sessionInvalidationWarning?` ${updated.sessionInvalidationWarning}`:'';
+      setMessage(feedback, `Updated ${updated.email}: ${roleName[updated.role] || updated.role} and page access.${sessionNotice}`);
       await loadUsers();
     } catch (error) {
       setMessage(editFeedback, error.message || 'Could not update this account.', true);

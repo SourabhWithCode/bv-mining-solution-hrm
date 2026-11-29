@@ -1,7 +1,5 @@
 const SHIFT_KEY='shift-board-v1';
-const ISSUE_KEY='hr-item-issues-v1';
 const LEAVE_KEY='hr-leave-v1';
-const STOCK_KEY='hr-ppe-stock-v1';
 const BLAST_CACHE_KEY='hr-blast-summary-cache-v1';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
@@ -10,7 +8,7 @@ function today(){const d=new Date();return `${d.getFullYear()}-${String(d.getMon
 function read(key,fallback){try{return JSON.parse(localStorage.getItem(key))||fallback}catch{return fallback}}
 let selectedDate=today();
 const overtimeOverrides={};
-let blastSummaryRequest=0,blastSummaryDateRequested=null,blastSummaryDisplayedDate=null,financeDataPromise=null,financeRequest=0;
+let blastSummaryRequest=0,blastSummaryDateRequested=null,blastSummaryDisplayedDate=null,financeDataPromise=null,financeRequest=0,stockSummaryRequest=0;
 const accountingRoles=['admin','hr','accountant','director'];
 function financeMoney(value){return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2}).format(Number(value)||0)}
 async function loadFinanceData(){
@@ -33,10 +31,30 @@ function calculateDashboardFinance(data,date){
  const pendingPayments=transaction.filter(item=>item.transaction_type==='expense'&&item.payment_status==='pending').reduce((sum,item)=>sum+Number(item.amount),0),pendingSalaries=data.payroll.filter(item=>item.payment_status==='pending').reduce((sum,item)=>sum+Number(item.net_salary),0);
  return{income,expenses,cash:accountBalances.filter(item=>item.type==='cash').reduce((sum,item)=>sum+item.balance,0),bank:accountBalances.filter(item=>item.type==='bank').reduce((sum,item)=>sum+item.balance,0),pendingPayments,pendingSalaries};
 }
+function renderFinanceCharts(totals,date){
+ const cash=Math.max(0,totals.cash),bank=Math.max(0,totals.bank),balanceTotal=cash+bank,cashDegrees=balanceTotal?cash/balanceTotal*360:0;
+ const pie=$('financeBalancePie');
+ pie.style.background=balanceTotal?`conic-gradient(#25734d 0deg ${cashDegrees}deg,#d6a344 ${cashDegrees}deg 360deg)`:'conic-gradient(#e8eeea 0deg 360deg)';
+ pie.setAttribute('aria-label',`Cash and bank balance composition as of ${date}. Cash ${financeMoney(totals.cash)}; bank ${financeMoney(totals.bank)}.`);
+ $('financeBalanceLegend').innerHTML=`<li><i style="--swatch:#25734d"></i><span>Cash<strong>${financeMoney(totals.cash)}</strong></span></li><li><i style="--swatch:#d6a344"></i><span>Bank<strong>${financeMoney(totals.bank)}</strong></span></li>`;
+ $('financeChartDate').textContent=leaveDate(date);
+ const columns=[
+  {label:'Income received',value:totals.income,color:'#25734d'},
+  {label:'Expenses paid',value:totals.expenses,color:'#c45b4c'},
+  {label:'Pending payments',value:totals.pendingPayments,color:'#d6a344'},
+  {label:'Pending salaries',value:totals.pendingSalaries,color:'#6776a8'},
+ ];
+ const max=Math.max(0,...columns.map(item=>item.value));
+ $('financeFlowColumns').setAttribute('aria-label',`Financial amounts for ${date}: ${columns.map(item=>`${item.label} ${financeMoney(item.value)}`).join('; ')}.`);
+ $('financeFlowColumns').innerHTML=columns.map(item=>{
+  const height=max?Math.max(0,item.value)/max*100:0;
+  return `<div class="finance-column"><span class="finance-column-value">${financeMoney(item.value)}</span><div class="finance-column-track"><i class="finance-column-fill" style="--bar-height:${height}%;--bar-color:${item.color}"></i></div><span class="finance-column-label">${item.label}</span></div>`;
+ }).join('');
+}
 async function renderFinancialOverview(date){
  const section=$('financialOverviewSection'),canSee=accountingRoles.includes(window.HRDB.role)&&window.HRDB.hasPageAccess('accounting');section.hidden=!canSee;if(!canSee)return;
  const request=++financeRequest;$('financialOverviewDate').textContent=`Income, expenses, and balances for ${leaveDate(date)}.`;
- try{const data=await loadFinanceData();if(request!==financeRequest)return;const totals=calculateDashboardFinance(data,date);$('financeIncome').textContent=financeMoney(totals.income);$('financeExpenses').textContent=financeMoney(totals.expenses);$('financeCash').textContent=financeMoney(totals.cash);$('financeBank').textContent=financeMoney(totals.bank);$('financePendingPayments').textContent=financeMoney(totals.pendingPayments);$('financePendingSalaries').textContent=financeMoney(totals.pendingSalaries);$('financeIncomeDate').textContent=date;$('financeExpensesDate').textContent=date}
+ try{const data=await loadFinanceData();if(request!==financeRequest)return;const totals=calculateDashboardFinance(data,date);$('financeIncome').textContent=financeMoney(totals.income);$('financeExpenses').textContent=financeMoney(totals.expenses);$('financeCash').textContent=financeMoney(totals.cash);$('financeBank').textContent=financeMoney(totals.bank);$('financePendingPayments').textContent=financeMoney(totals.pendingPayments);$('financePendingSalaries').textContent=financeMoney(totals.pendingSalaries);$('financeIncomeDate').textContent=date;$('financeExpensesDate').textContent=date;renderFinanceCharts(totals,date)}
  catch(error){if(request!==financeRequest)return;console.error('Financial overview could not load:',error);['financeIncome','financeExpenses','financeCash','financeBank','financePendingPayments','financePendingSalaries'].forEach(id=>$(id).textContent='—');$('financialOverviewDate').textContent='Financial data is unavailable. Check Accounting setup and access.'}
 }
 async function renderBlastSummary(date,force=false){
@@ -67,13 +85,9 @@ function render(){
  $('totalCount').textContent=total;$('dutyCount').textContent=duty;$('restCount').textContent=counts.rest;
  $('firstCount').textContent=counts.first;$('secondCount').textContent=counts.second;$('nightCount').textContent=counts.night;$('restShiftCount').textContent=counts.rest;
  [['first',counts.first],['second',counts.second],['night',counts.night],['rest',counts.rest]].forEach(([key,n])=>$(key+'Bar').style.width=(total?Math.round(n/total*100):0)+'%');
- const issue=read(ISSUE_KEY,{records:[]});
- const records=(issue.records||[]).filter(r=>r.date===date);
- $('ppeCount').textContent=records.length;
- $('ppePeople').textContent=`${new Set(records.map(r=>r.person.toLocaleLowerCase())).size} employees`;
+ renderDashboardStockSummary(date);
  renderLeaveRequests();
  renderOvertimeRequests(shift,date,assignments);
- renderLowStockAlerts();
  renderBlastSummary(date);
  renderFinancialOverview(date);
  $('miningReportPageLink').hidden=!window.HRDB.hasPageAccess('mining_report');
@@ -128,28 +142,32 @@ function renderOvertimeRequests(shift,date,assignments){
   render();
  }));
 }
-function renderLowStockAlerts(){
- const issue=read(ISSUE_KEY,{items:[],itemCategories:{},records:[]});
- const stock=read(STOCK_KEY,{opening:{},minimum:{},movements:[]});
- const items=[...new Set(issue.items||[])];
- const records=issue.records||[],movements=stock.movements||[];
- const alerts=items.map(item=>{
-  const key=String(item).toLowerCase();
-  const issued=records.filter(record=>String(record.item||'').toLowerCase()===key).reduce((sum,record)=>sum+Number(record.quantity||1),0);
-  const moved=movements.filter(move=>String(move.item||'').toLowerCase()===key).reduce((sum,move)=>sum+Number(move.quantity||0)*(move.type==='in'||move.type==='return'?1:-1),0);
-  const available=Number(stock.opening?.[item]||0)+moved-issued;
-  const minimum=Number(stock.minimum?.[item]||0);
-  return {item,category:issue.itemCategories?.[item]||'Other',available,minimum};
- }).filter(item=>item.available<0||(item.minimum>0&&item.available<=item.minimum)).sort((a,b)=>a.available-b.available);
- const critical=alerts.filter(item=>item.available<0).length;
- const configuredCount=items.filter(item=>Number(stock.minimum?.[item]||0)>0).length;
- $('lowStockSummary').textContent=alerts.length?`${alerts.length} item${alerts.length===1?'':'s'} need restocking · ${critical} stock shortfall${critical===1?'':'s'}`:configuredCount?'All items are above their minimum stock levels.':'Set minimum levels in Stock & Returns to enable low stock alerts.';
- $('stockManagementLink').hidden=!window.HRDB.hasPageAccess('stock_returns');
- if(!alerts.length){$('dashboardLowStock').innerHTML=`<div class="leave-empty">${configuredCount?'No items are at or below their minimum stock level.':'Set a minimum stock level for each item on the Stock & Returns page to activate alerts.'}</div>`;return}
- $('dashboardLowStock').innerHTML=`<table class="leave-table"><thead><tr><th>Category</th><th>Item</th><th>Available</th><th>Minimum level</th><th>Alert</th></tr></thead><tbody>${alerts.map(item=>{
-  const critical=item.available<0;
-  return `<tr><td>${esc(item.category)}</td><td><strong>${esc(item.item)}</strong></td><td>${item.available}</td><td>${item.minimum}</td><td><span class="stock-alert-badge ${critical?'critical':'low'}">${critical?'Stock shortfall':'Low stock'}</span></td></tr>`;
- }).join('')}</tbody></table>`;
+async function renderDashboardStockSummary(date){
+ const request=++stockSummaryRequest;
+ const canViewStock=window.HRDB.hasPageAccess('stock_returns');
+ $('lowStockSection').hidden=!canViewStock;
+ $('stockManagementLink').hidden=!canViewStock;
+ $('ppeCount').textContent='…';$('ppePeople').textContent='Loading employees';
+ if(canViewStock)$('lowStockSummary').textContent='Loading stock levels…';
+ try{
+  const {data,error}=await window.HRDB.client.rpc('get_dashboard_stock_summary',{p_issue_date:date});
+  if(error)throw error;if(request!==stockSummaryRequest)return;
+  $('ppeCount').textContent=Number(data?.issue_count)||0;
+  $('ppePeople').textContent=`${Number(data?.employee_count)||0} employees`;
+  if(!canViewStock)return;
+  const alerts=Array.isArray(data?.low_stock)?data.low_stock:[],configuredCount=Number(data?.configured_count)||0;
+  const critical=alerts.filter(item=>Number(item.available)<0).length;
+  $('lowStockSummary').textContent=alerts.length?`${alerts.length} item${alerts.length===1?'':'s'} need restocking · ${critical} stock shortfall${critical===1?'':'s'}`:configuredCount?'All items are above their minimum stock levels.':'Set minimum levels in Stock & Returns to enable low stock alerts.';
+  if(!alerts.length){$('dashboardLowStock').innerHTML=`<div class="leave-empty">${configuredCount?'No items are at or below their minimum stock level.':'Set a minimum stock level for each item on the Stock & Returns page to activate alerts.'}</div>`;return}
+  $('dashboardLowStock').innerHTML=`<table class="leave-table"><thead><tr><th>Category</th><th>Item</th><th>Available</th><th>Minimum level</th><th>Alert</th></tr></thead><tbody>${alerts.map(item=>{
+   const shortfall=Number(item.available)<0;
+   return `<tr><td>${esc(item.category||'Other')}</td><td><strong>${esc(item.item)}</strong></td><td>${Number(item.available)||0}</td><td>${Number(item.minimum)||0}</td><td><span class="stock-alert-badge ${shortfall?'critical':'low'}">${shortfall?'Stock shortfall':'Low stock'}</span></td></tr>`;
+  }).join('')}</tbody></table>`;
+ }catch(error){
+  if(request!==stockSummaryRequest)return;console.error('Dashboard stock summary could not load:',error);
+  $('ppeCount').textContent='—';$('ppePeople').textContent='Unavailable';
+  if(canViewStock){$('lowStockSummary').textContent='Could not load the stock summary. Check your connection and dashboard setup.';$('dashboardLowStock').innerHTML='<div class="leave-empty">Stock summary unavailable.</div>'}
+ }
 }
 function moveDate(amount){
  const d=new Date(selectedDate+'T12:00:00');d.setDate(d.getDate()+amount);
