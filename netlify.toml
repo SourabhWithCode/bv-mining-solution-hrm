@@ -1,2 +1,15 @@
 [build]
   publish = "."
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' https://cdn.jsdelivr.net 'sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ' 'sha256-/fJ+IFOXFOjypDFVVi4tIhtMJ3dhRbH2f9C06EYvvYk=' 'sha256-0yiRvkpHq1Awpy2w0gz3dAkCAsjsj28AiaIILnrq21I=' 'sha256-43Cy8kAp3+ujATAmTfAiEIUPHx6sVgx00pfV530nX8Q=' 'sha256-8NYHKWHGCYq+JZGbjYRVhMzQUqINaaoxYCH9GExRnJA=' 'sha256-C/ZqlFBJ5qYstisTxQPQlwWKAIV7q6dJXe+LN8oDQ4Q=' 'sha256-DbJ4YFd4K2nRmsgECpp88ymBIEAA0EfNnbHPWyIUJ8g=' 'sha256-Eqc3/8+2Gg84fxGe3+CLHfZ5sxKmCyCqmrXARNIwuIA=' 'sha256-Ms8kgAPJKbzajHvm1xZCnDeagZTs/RcI0iSvWgHZO3A=' 'sha256-Ttd+iv+OQiSTOVgBZvsa20+xTECKRBEHPCF+mBFE5PM=' 'sha256-UlntYpLwslSQnOINdG1qUMAkLn3OQfSI1liXKjHvnOQ=' 'sha256-Y0im1QNEndiMuqE5MM0uI2ZNZTcAH+QEZ5dxMUkW4/I=' 'sha256-YI7SgbV44M6vy7RVng1f6OJtBE3WjUQSGbxHemKpNsc=' 'sha256-kPp79SMBMHCTnJ065I5G5IGFjY707Uat87YpIkn0paI=' 'sha256-nUS8ExfvWgkhapQVU/40WOuZK09aABWamKYabF4eaxg=' 'sha256-pw2a8N/b/DlndcBVS3vMAgRofUkQo1/ticfokN1PX6s=' 'sha256-rZ72IRfKIx83EuE7ekfcKppmUjz/lcXA7i42QWPzZ40=' 'sha256-uJ8+X+3fnVZlFi17+pgeyStj/D91lWJoKAg8FckckyM=' 'sha256-zoWdE+vb4q27rIMH2qnhc4ekSjqbH8EqaXutG+floAU='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://tclbxuswjrmjpaslwqrr.supabase.co wss://tclbxuswjrmjpaslwqrr.supabase.co; frame-src 'none'; upgrade-insecure-requests; block-all-mixed-content"
+    Strict-Transport-Security = "max-age=63072000; includeSubDomains; preload"
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Resource-Policy = "same-origin"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    X-Permitted-Cross-Domain-Policies = "none"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"

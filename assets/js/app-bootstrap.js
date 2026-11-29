@@ -68,7 +68,7 @@
     finally{deviceSessionCheckBusy=false}
   }
   function startDeviceSessionGuard(){
-    clearInterval(deviceSessionTimer);deviceSessionTimer=setInterval(()=>verifyActiveDeviceSession().catch(error=>console.warn('Device session check failed:',error)),10000);
+    clearInterval(deviceSessionTimer);deviceSessionTimer=setInterval(()=>{if(!document.hidden)verifyActiveDeviceSession().catch(error=>console.warn('Device session check failed:',error))},10000);
     window.addEventListener('online',()=>verifyActiveDeviceSession().catch(error=>console.warn('Device session check failed:',error)));
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)verifyActiveDeviceSession().catch(error=>console.warn('Device session check failed:',error))});
   }
@@ -188,39 +188,63 @@
   };
   const cleanRows = rows => rows.filter(Boolean);
   async function confirmRows(query,count,label){const result=check(await query.select('*'));if((result||[]).length!==count)throw new Error(`${label} was not confirmed by Supabase. Check access and retry.`)}
-  async function loadCache(){
-    const isHr=['admin','hr'].includes(role)||pageAccess.employee_records===true||pageAccess.employees_data===true;
-    const empResult=check(await client.from(isHr?'employees':'employee_directory').select('*').order(isHr?'serial_no':'employee_code'));
-    employeeRows=empResult||[];
-    const members=employeeRows.map(camelEmployee);
-    const nextSrNo=Math.max(1,...members.map(m=>Number(m.srNo)||0))+1;
-    const [shiftRows,attendanceRows,leaveRows,itemRows,issueRows,movementRows,otRows]=await Promise.all([
-      client.from('shift_assignments').select('employee_id,work_date,shift'),
-      client.from('attendance').select('employee_id,attendance_date,status'),
-      client.from('leave_requests').select('*'),
-      client.from('ppe_items').select('*'),
-      client.from('ppe_issues').select('*'),
-      client.from('ppe_stock_movements').select('*'),
-      client.from('overtime_entries').select('*')
-    ].map(p=>p.then(check)));
-    const schedule={},overtime={};(shiftRows||[]).forEach(r=>{schedule[r.work_date]??={};schedule[r.work_date][r.employee_id]=r.shift});(otRows||[]).forEach(r=>{overtime[r.work_date]??={};overtime[r.work_date][r.employee_id]={hours:Number(r.hours),reason:r.reason||'',approvalStatus:r.approval_status||'Pending',approvedBy:r.approved_by||'',approvedAt:r.approved_at||'',recordedBy:r.recorded_by||''}});
-    setCache(key.shift,{members,schedule,overtime,nextSrNo});
-    const days={},manualClear={};(attendanceRows||[]).forEach(r=>{if(r.status===null){manualClear[r.attendance_date]??={};manualClear[r.attendance_date][r.employee_id]=true}else{days[r.attendance_date]??={};days[r.attendance_date][r.employee_id]=r.status}});setCache(key.attendance,{days,manualClear});
-    const byId=new Map(members.map(m=>[m.id,m]));
-    setCache(key.leave,(leaveRows||[]).map(r=>({id:r.id,employee:byId.get(r.employee_id)?.name||'',employeeCode:byId.get(r.employee_id)?.employeeCode||'',type:r.leave_type,start:r.start_date,end:r.end_date,reason:r.reason||'',status:r.status,submittedBy:r.submitted_by,createdAt:r.created_at,updatedAt:r.updated_at})));
-    const items=itemRows||[],itemsById=new Map(items.map(i=>[i.id,i.item_name])),categories=Object.fromEntries(items.map(i=>[i.item_name,i.category||'Other']));
-    const records=(issueRows||[]).map(r=>({id:r.id,employeeCode:byId.get(r.employee_id)?.employeeCode||'',person:byId.get(r.employee_id)?.name||'',item:itemsById.get(r.item_id)||'',date:r.issue_date,quantity:r.quantity}));
-    setCache(key.issue,{items:items.map(i=>i.item_name),itemCategories:categories,records});
-    const opening=Object.fromEntries(items.map(i=>[i.item_name,Number(i.opening_stock)||0]));const minimum=Object.fromEntries(items.map(i=>[i.item_name,Number(i.minimum_stock)||0]));
-    const movements=(movementRows||[]).map(r=>({id:r.id,type:r.movement_type==='return'?'return':'in',item:itemsById.get(r.item_id)||'',quantity:r.quantity,date:r.movement_date,employee:byId.get(r.employee_id)?.name||'',note:r.note||''}));
-    setCache(key.stock,{opening,minimum,movements});
+  async function loadCache(page){
+    const memberPages=new Set(['index.html','employee-records.html','employees-data.html','shift-dashboard.html','mining-report.html','attendance.html','monthly-attendance.html','leave.html','samaan-issue.html','ppe-issue-records.html','ppe-stock.html','reports.html']);
+    const schedulePages=new Set(['index.html','shift-dashboard.html','mining-report.html','attendance.html','reports.html']);
+    const attendancePages=new Set(['index.html','attendance.html','reports.html']);
+    const leavePages=new Set(['index.html','leave.html','reports.html']);
+    const inventoryPages=new Set(['index.html','samaan-issue.html','ppe-issue-records.html','ppe-stock.html','reports.html']);
+    const movementPages=new Set(['index.html','samaan-issue.html','ppe-stock.html','reports.html']);
+    const overtimePages=new Set(['index.html','shift-dashboard.html','reports.html']);
+    const needsMembers=memberPages.has(page),needsFullEmployees=['employee-records.html','employees-data.html'].includes(page);
+    const needSchedule=schedulePages.has(page),needAttendance=attendancePages.has(page),needLeave=leavePages.has(page);
+    const needInventory=inventoryPages.has(page),needMovements=movementPages.has(page),needOvertime=overtimePages.has(page);
+    const isHr=['admin','hr'].includes(role);
+    const requests={};
+    if(needsMembers){
+      const employeeQuery=needsFullEmployees
+        ?client.from('employees').select('*').order('serial_no')
+        :isHr
+          ?client.from('employees').select('id,serial_no,employee_code,employee_name,first_name,surname,designation,department,location,employment_type,employment_status,is_active').order('serial_no')
+          :client.from('employee_directory').select('id,employee_code,employee_name,designation,is_active').order('employee_code');
+      requests.employees=employeeQuery;
+    }
+    if(needSchedule)requests.shifts=client.from('shift_assignments').select('employee_id,work_date,shift').order('work_date',{ascending:false}).limit(1500);
+    if(needAttendance)requests.attendance=client.from('attendance').select('employee_id,attendance_date,status').order('attendance_date',{ascending:false}).limit(1500);
+    if(needLeave)requests.leaves=client.from('leave_requests').select('id,employee_id,leave_type,start_date,end_date,reason,status,submitted_by,created_at,updated_at').order('created_at',{ascending:false}).limit(1000);
+    if(needInventory){
+      requests.items=client.from('ppe_items').select('id,item_name,category,opening_stock,minimum_stock,is_active').order('item_name');
+      requests.issues=client.from('ppe_issues').select('id,employee_id,item_id,issue_date,quantity');
+    }
+    if(needMovements)requests.movements=client.from('ppe_stock_movements').select('id,item_id,movement_type,quantity,movement_date,employee_id,note');
+    if(needOvertime)requests.overtime=client.from('overtime_entries').select('employee_id,work_date,hours,reason,approval_status,approved_by,approved_at,recorded_by').order('work_date',{ascending:false}).limit(1500);
+    const loaded=Object.fromEntries(await Promise.all(Object.entries(requests).map(async([name,query])=>[name,check(await query)])));
+
+    let members=[],byId=new Map();
+    if(needsMembers){
+      employeeRows=loaded.employees||[];members=employeeRows.map(camelEmployee);byId=new Map(members.map(m=>[m.id,m]));
+      const previousShift=parse(localStorage.getItem(key.shift),{members:[],schedule:{},overtime:{}});
+      const schedule=needSchedule?{}:(previousShift.schedule||{}),overtime=needOvertime?{}:(previousShift.overtime||{});
+      (loaded.shifts||[]).forEach(r=>{schedule[r.work_date]??={};schedule[r.work_date][r.employee_id]=r.shift});
+      (loaded.overtime||[]).forEach(r=>{overtime[r.work_date]??={};overtime[r.work_date][r.employee_id]={hours:Number(r.hours),reason:r.reason||'',approvalStatus:r.approval_status||'Pending',approvedBy:r.approved_by||'',approvedAt:r.approved_at||'',recordedBy:r.recorded_by||''}});
+      const nextSrNo=Math.max(1,...members.map(m=>Number(m.srNo)||0))+1;
+      setCache(key.shift,{...previousShift,members,schedule,overtime,nextSrNo});
+    }else employeeRows=[];
+    if(needAttendance){const days={},manualClear={};(loaded.attendance||[]).forEach(r=>{if(r.status===null){manualClear[r.attendance_date]??={};manualClear[r.attendance_date][r.employee_id]=true}else{days[r.attendance_date]??={};days[r.attendance_date][r.employee_id]=r.status}});setCache(key.attendance,{days,manualClear})}
+    if(needLeave)setCache(key.leave,(loaded.leaves||[]).map(r=>({id:r.id,employee:byId.get(r.employee_id)?.name||'',employeeCode:byId.get(r.employee_id)?.employeeCode||'',type:r.leave_type,start:r.start_date,end:r.end_date,reason:r.reason||'',status:r.status,submittedBy:r.submitted_by,createdAt:r.created_at,updatedAt:r.updated_at})));
+    if(needInventory){
+      const items=loaded.items||[],itemsById=new Map(items.map(i=>[i.id,i.item_name])),categories=Object.fromEntries(items.map(i=>[i.item_name,i.category||'Other']));
+      const records=(loaded.issues||[]).map(r=>({id:r.id,employeeCode:byId.get(r.employee_id)?.employeeCode||'',person:byId.get(r.employee_id)?.name||'',item:itemsById.get(r.item_id)||'',date:r.issue_date,quantity:r.quantity}));
+      setCache(key.issue,{items:items.map(i=>i.item_name),itemCategories:categories,records});
+      if(needMovements){const opening=Object.fromEntries(items.map(i=>[i.item_name,Number(i.opening_stock)||0])),minimum=Object.fromEntries(items.map(i=>[i.item_name,Number(i.minimum_stock)||0]));const movements=(loaded.movements||[]).map(r=>({id:r.id,type:r.movement_type==='return'?'return':'in',item:itemsById.get(r.item_id)||'',quantity:r.quantity,date:r.movement_date,employee:byId.get(r.employee_id)?.name||'',note:r.note||''}));setCache(key.stock,{opening,minimum,movements})}
+    }
     const onlineBaseline=Object.fromEntries(Object.values(key).map(name=>[name,localStorage.getItem(name)]));nativeSet.call(localStorage,onlineBaselineKey,JSON.stringify(onlineBaseline));
   }
   const membersNow=()=>parse(localStorage.getItem(key.shift),{members:[]}).members||[];
   const memberByCode=(code)=>membersNow().find(m=>String(m.employeeCode||m.empCode||'').trim().toLowerCase()===String(code||'').trim().toLowerCase());
   const memberByName=(name)=>membersNow().find(m=>String(m.name||m.employeeNameAadhaar||'').trim().toLowerCase()===String(name||'').trim().toLowerCase());
   async function omitExisting(table,rows,columns,compareColumns=[]){if(!rows.length)return rows;const selected=[...new Set([...columns,...compareColumns])];let query=client.from(table).select(selected.join(','));for(const column of columns)query=query.in(column,[...new Set(rows.map(row=>row[column]).filter(value=>value!==null&&value!==undefined))]);const existing=check(await query),keyOf=row=>columns.map(column=>String(row[column])).join('\u001f'),byKey=new Map((existing||[]).map(row=>[keyOf(row),row]));for(const row of rows){const found=byKey.get(keyOf(row));if(found&&compareColumns.some(column=>String(found[column]??'')!==String(row[column]??'')))throw new Error(`Offline sync conflict in ${table}: a record with the same key already has different data. Review it online before retrying.`)}return rows.filter(row=>!byKey.has(keyOf(row)))}
-  async function syncEmployees(state,previous){if(!pageAccess.employee_records)return;const oldIds=new Set((previous?.members||[]).map(m=>m.id));let rows=cleanRows((state.members||[]).filter(m=>role==='admin'||!oldIds.has(m.id)).map(member=>{const row=employeeRow(member);if(role==='admin'&&oldIds.has(member.id)){delete row.employment_status;delete row.is_active}return row}));if(role!=='admin')rows=await omitExisting('employees',rows,['id']);if(rows.length)await confirmRows(role==='admin'?client.from('employees').upsert(rows,{onConflict:'id'}):client.from('employees').insert(rows),rows.length,'Employee records')}
+  async function syncEmployees(state,previous){if(!pageAccess.employee_records)return;const oldMembers=new Map((previous?.members||[]).map(member=>[member.id,member]));const changed=(state.members||[]).filter(member=>{const old=oldMembers.get(member.id);return !old||fields.some(field=>String(member[field]??'')!==String(old[field]??''))});let rows=cleanRows(changed.map(member=>employeeRow(member)));if(role!=='admin')rows=await omitExisting('employees',rows,['id']);if(rows.length)await confirmRows(role==='admin'?client.from('employees').upsert(rows,{onConflict:'id'}):client.from('employees').insert(rows),rows.length,'Employee records')}
   async function syncShift(state,previous){
     await syncEmployees(state,previous);
     const assignments=[];Object.entries(state.schedule||{}).forEach(([date,entries])=>Object.entries(entries||{}).forEach(([employeeId,shift])=>{if(role!=='admin'&&Object.hasOwn(previous?.schedule?.[date]||{},employeeId))return;assignments.push({employee_id:employeeId,work_date:date,shift,updated_by:user.id,updated_at:new Date().toISOString()})}));
@@ -253,7 +277,7 @@
       const adminOnlyPage=['admin-users.html','audit-log.html'].includes(page);const pageDenied=adminOnlyPage?role!=='admin':role!=='admin'&&pageKey[page]&&pageAccess[pageKey[page]]!==true;
       if(pageDenied){hideLoading();location.replace('404.html?reason=restricted');return false}
       registerOfflineShell();
-      try{await loadCache()}
+      try{await loadCache(page)}
       catch(error){const hasLocalData=Object.values(key).some(name=>localStorage.getItem(name)!==null)||pendingCount()>0;if(!hasLocalData||!isNetworkError(error))throw error;status('Offline mode: showing saved data on this device.',true)}
       restorePendingCaches();restorePendingDatabaseOps();wireStorage();
       renderSidebar(profile);

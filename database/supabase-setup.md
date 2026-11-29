@@ -22,6 +22,7 @@ In the Supabase project, open **SQL Editor** and run the files in this order:
 14. [owner-record-editing-migration.sql](owner-record-editing-migration.sql) to let users edit/delete their own Pending leave requests and edit their own Mining Reports for 24 hours.
 15. [device-session-migration.sql](device-session-migration.sql) to allow one active device session per account and sign out an older device after the next session check.
 16. [accounting-migration.sql](accounting-migration.sql) to add protected cash/bank accounts, income and expense transactions, payroll records, and audit history entries.
+17. [device-session-hardening-migration.sql](device-session-hardening-migration.sql) on an existing project after the device-session migration, to enforce one active device per account and restrict session reads to the owning user.
 
 If this is an older project with the earlier employee schema, run [supabase-employee-fields-migration.sql](supabase-employee-fields-migration.sql) before the app updates file.
 
@@ -55,6 +56,8 @@ The **User management** link appears only for administrators. The page is also b
 
 Deploy them from the Supabase Dashboard's **Edge Functions** editor or with the Supabase CLI. Both functions verify the signed-in caller's admin role before using Supabase Auth's server-only admin API. They rely on Supabase's server-side project secrets; never copy a secret/service-role key into the website. Deploy the current versions of both functions to enable saving individual page access when creating or editing accounts.
 
+Set the Edge Function secret `APP_ALLOWED_ORIGINS` to a comma-separated list of exact website origins (scheme + host, no path), for example `https://sourabhwithcode.github.io,https://YOUR-NETLIFY-SITE.netlify.app,http://localhost:8000`. Include each real production/custom domain and any local development origin you use. The code has GitHub Pages and localhost defaults when the secret is unset. CORS is an origin boundary, not a replacement for the functions' authentication and Admin role checks.
+
 After deploying both functions, redeploy the static website. Deploy the updated function files again whenever you add or rename an access role. Account changes are also recorded in the audit trail. Admins can create accounts and set their temporary password (6–12 characters), edit user profiles and roles, or delete accounts from **User management**. Login email is shown read-only in the edit form; change it through Supabase Auth if needed.
 
 ## 4. Project connection settings
@@ -64,6 +67,8 @@ After deploying both functions, redeploy the static website. Deploy the updated 
 ## 5. Deploy
 
 Deploy the entire project folder, keeping `assets/` and `database/` intact. Set the host publish directory to the project root. The first page is `index.html`; signed-out users are directed to `login.html`.
+
+`netlify.toml` applies CSP, HSTS, COOP, and related security headers when deployed on Netlify. GitHub Pages does not read `netlify.toml`, so those response headers only take effect after a Netlify deploy. The Supabase browser bundle is pinned with a matching SRI hash; update the version, integrity attribute, and CSP hash together when upgrading it. Inline page bootstrap scripts are CSP-hashed in `netlify.toml`; refresh those hashes if any inline script changes.
 
 ## Existing browser data
 
