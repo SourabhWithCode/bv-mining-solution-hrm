@@ -16,15 +16,18 @@ In the Supabase project, open **SQL Editor** and run the files in this order:
 8. [audit-log-migration.sql](audit-log-migration.sql) to create the Admin-only audit trail and its database triggers.
 9. [employee-actions-migration.sql](employee-actions-migration.sql) to add employee warnings, status changes/history, and suspend/reactivate controls.
 10. [overtime-approval-migration.sql](overtime-approval-migration.sql) to add overtime approval status and protect approvals with RLS.
-11. [mining-reports-migration.sql](mining-reports-migration.sql) to add Mine Mate/Foreman shift reports and aggregate blast totals for the Dashboard.
-12. [user-page-access-migration.sql](user-page-access-migration.sql) to store individual page access separately from role and apply those grants to app pages and record entry.
-13. [director-approval-migration.sql](director-approval-migration.sql) to add the Director role and allow Directors to approve or reject leave and overtime requests.
-14. [owner-record-editing-migration.sql](owner-record-editing-migration.sql) to let users edit/delete their own Pending leave requests and edit their own Mining Reports for 24 hours.
-15. [device-session-migration.sql](device-session-migration.sql) to allow one active device session per account and sign out an older device after the next session check.
-16. [accounting-migration.sql](accounting-migration.sql) to add protected cash/bank accounts, income and expense transactions, payroll records, and audit history entries.
-17. [device-session-hardening-migration.sql](device-session-hardening-migration.sql) on an existing project after the device-session migration, to enforce one active device per account and restrict session reads to the owning user.
-18. [security-audit-hardening-migration.sql](security-audit-hardening-migration.sql) last, after the listed page-access, approval, accounting, audit, and device-session migrations. It enforces page grants on shared data, verifies actor IDs on writes, and adds the aggregate-only dashboard stock RPC.
-19. [pending-accounting-no-account-migration.sql](pending-accounting-no-account-migration.sql) after [accounting-migration.sql](accounting-migration.sql), so pending income and expenses can be saved without selecting a cash/bank account.
+11. [overtime-recorded-by-migration.sql](overtime-recorded-by-migration.sql) after [overtime-approval-migration.sql](overtime-approval-migration.sql), to add the authenticated submitter field for overtime requests and refresh the schema cache.
+12. [mining-reports-migration.sql](mining-reports-migration.sql) to add Mine Mate/Foreman shift reports and aggregate blast totals for the Dashboard.
+13. [user-page-access-migration.sql](user-page-access-migration.sql) to store individual page access separately from role and apply those grants to app pages and record entry.
+14. [director-approval-migration.sql](director-approval-migration.sql) to add the Director role and allow Directors to approve or reject leave and overtime requests.
+15. [owner-record-editing-migration.sql](owner-record-editing-migration.sql) to let users edit/delete their own Pending leave requests and edit their own Mining Reports for 24 hours.
+16. [device-session-migration.sql](device-session-migration.sql) to allow one active device session per account and sign out an older device after the next session check.
+17. [accounting-migration.sql](accounting-migration.sql) to add protected cash/bank accounts, income and expense transactions, payroll records, and audit history entries.
+18. [device-session-hardening-migration.sql](device-session-hardening-migration.sql) on an existing project after the device-session migration, to enforce one active device per account and restrict session reads to the owning user.
+19. [security-audit-hardening-migration.sql](security-audit-hardening-migration.sql) last, after the listed page-access, approval, accounting, audit, and device-session migrations. It enforces page grants on shared data, verifies actor IDs on writes, and adds the aggregate-only dashboard stock RPC.
+20. [pending-accounting-no-account-migration.sql](pending-accounting-no-account-migration.sql) after [accounting-migration.sql](accounting-migration.sql), so pending income and expenses can be saved without selecting a cash/bank account.
+21. [payroll-register-fields-migration.sql](payroll-register-fields-migration.sql) after [accounting-migration.sql](accounting-migration.sql), to add the detailed attendance and wage columns to existing payroll records.
+22. [mining-report-manpower-fields-migration.sql](mining-report-manpower-fields-migration.sql) after [mining-reports-migration.sql](mining-reports-migration.sql), to add operator, manpower, and mechanic name fields and reload the Supabase schema cache.
 
 If this is an older project with the earlier employee schema, run [supabase-employee-fields-migration.sql](supabase-employee-fields-migration.sql) before the app updates file.
 
@@ -49,7 +52,7 @@ With the device-session migration installed, a successful sign-in claims that ac
 
 The security-audit hardening migration invalidates an account's active app session after its role changes. The database also checks current profile roles and page grants on protected requests, so frontend visibility controls are only interface behavior. Offline browser queues are not trusted as proof of authorization; every replayed change still passes the table's RLS policy. Do not add a client-side HMAC key for these queues because browser code and local storage are under the user's control.
 
-The Accounting Dashboard, Payroll & Payslips, and Financial Reports pages share the Accounting page permission and are available to Admin, HR, Accountant, and Director when enabled. Admin and Accountant can add cash/bank accounts, income and expense records, prepare salary records, mark salaries paid, and remove entries; HR and Director can view financial records and print/download payslips. Enter reconciled opening balances and the date each balance applies from before relying on balance totals. Payroll rows are unique for each employee and salary month, and net salary is calculated from basic pay, overtime, allowances, and deductions.
+The Accounting Dashboard, Payroll & Payslips, and Financial Reports pages share the Accounting page permission and are available to Admin, HR, Accountant, and Director when enabled. Admin and Accountant can add cash/bank accounts, income and expense records, prepare salary records, mark salaries paid, and remove entries; HR and Director can view financial records and print/download payslips. Enter reconciled opening balances and the date each balance applies from before relying on balance totals. Payroll rows are unique for each employee and salary month. The wage-register form records attendance and wage fields; Total is PF + PT + Advance, and Net Salary is Gross Salary − Total.
 
 ## 3. Enable admin-only account management
 

@@ -26,6 +26,8 @@ alter table public.overtime_entries
   add column if not exists approved_by uuid references auth.users(id) on delete set null;
 alter table public.overtime_entries
   add column if not exists approved_at timestamptz;
+alter table public.overtime_entries
+  add column if not exists recorded_by uuid references auth.users(id) on delete set null;
 
 do $$
 begin

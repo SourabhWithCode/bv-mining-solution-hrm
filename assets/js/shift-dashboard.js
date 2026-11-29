@@ -53,6 +53,66 @@ function updateAutoAttendance(date, employeeId, shift) {
   }
   localStorage.setItem(attendanceKey,JSON.stringify(attendance));
 }
+async function saveShiftAssignment(employeeId, shift) {
+  const workDate=selected;
+  state.schedule[workDate] ||= {};
+  state.schedule[workDate][employeeId] = shift;
+  updateAutoAttendance(workDate,employeeId,shift);
+  save();
+  render();
+  showToast('Saving shift…');
+  try {
+    let confirmed=null;
+    if(navigator.onLine){
+      const assignment={employee_id:employeeId,work_date:workDate,shift,updated_by:window.HRDB.user.id,updated_at:new Date().toISOString()};
+      const result=window.HRDB.canEdit
+        ?await window.HRDB.client.from('shift_assignments').upsert(assignment,{onConflict:'employee_id,work_date'}).select('shift').single()
+        :await window.HRDB.client.from('shift_assignments').insert(assignment).select('shift').single();
+      if(result.error&&result.error.code==='23505'&&!window.HRDB.canEdit){
+        const existing=await window.HRDB.client.from('shift_assignments').select('shift').eq('employee_id',employeeId).eq('work_date',workDate).maybeSingle();
+        if(existing.error)throw existing.error;
+        if(existing.data?.shift!==shift)throw result.error;
+        confirmed=existing.data;
+      }else{
+        if(result.error)throw result.error;
+        confirmed=result.data;
+      }
+    }
+    if(!navigator.onLine)await window.HRDB.flush();
+    if(!confirmed)throw new Error('Shift is saved on this device and will sync when the network is available.');
+    state.schedule[workDate][employeeId]=confirmed.shift;
+    render();
+    showToast('Shift saved to Supabase');
+  } catch (error) {
+    showToast('Saved on this device · sync pending');
+    window.HRDB.status(`Shift sync pending: ${error.message||'Check your connection and access.'}`,true);
+  }
+}
+async function submitOvertimeRequest(employeeId) {
+  const workDate=selected,record=state.overtime[workDate]?.[employeeId];
+  save();
+  render();
+  if(!record){showToast('Overtime entry cleared');return}
+  const hours=Number(record.hours)||0;
+  if(!hours){showToast(record.reason?'Enter overtime hours to submit':'Overtime entry cleared');return}
+  if(!navigator.onLine){showToast('Overtime saved on this device · sync pending');return}
+  showToast('Submitting overtime request…');
+  const payload={employee_id:employeeId,work_date:workDate,hours,reason:record.reason||'',approval_status:record.approvalStatus||'Pending',approved_by:window.HRDB.canEdit?(record.approvedBy||null):null,approved_at:window.HRDB.canEdit?(record.approvedAt||null):null,recorded_by:record.recordedBy||window.HRDB.user.id,updated_at:new Date().toISOString()};
+  try{
+    const result=window.HRDB.canEdit
+      ?await window.HRDB.client.from('overtime_entries').upsert(payload,{onConflict:'employee_id,work_date'}).select('id,hours,reason,approval_status').single()
+      :await window.HRDB.client.from('overtime_entries').insert(payload).select('id,hours,reason,approval_status').single();
+    if(result.error&&result.error.code==='23505'&&!window.HRDB.canEdit){
+      const existing=await window.HRDB.client.from('overtime_entries').select('id,hours,reason').eq('employee_id',employeeId).eq('work_date',workDate).maybeSingle();
+      if(existing.error)throw existing.error;
+      if(!existing.data||Number(existing.data.hours)!==hours||(existing.data.reason||'')!==(record.reason||''))throw new Error('An overtime request already exists for this employee and date. Ask an Admin to update it.');
+    }else if(result.error)throw result.error;
+    showToast('Overtime request saved to Supabase');
+  }catch(error){
+    showToast('Overtime request sync pending');
+    window.HRDB.status(`Overtime request could not be confirmed: ${error.message||'Check your connection and access.'}`,true);
+  }
+}
 function renderShiftBreakdown(day) {
   const groups = {first:[],second:[],night:[],rest:[]};
   activeMembers().forEach(member => {
@@ -97,10 +157,7 @@ function render() {
       return `<tr><td><div class="person"><div class="avatar">${initials(name)}</div>${escapeHtml(name)}</div><small class="employee-code">${escapeHtml(member.employeeCode||member.empCode||'')}</small></td><td><select class="select" data-shift="${escapeHtml(member.id)}" ${window.HRDB.canEdit||!savedShift?'':'data-existing-record'}>${shiftOptions.map(([value,label])=>`<option value="${value}" ${shift===value?'selected':''}>${label}</option>`).join('')}</select></td><td><input class="otinput" type="number" min="0" max="24" step="0.25" value="${hours||''}" data-ot-hours="${escapeHtml(member.id)}" ${window.HRDB.canEdit||!savedOt?'':'data-existing-record'} aria-label="Overtime request hours for ${escapeHtml(name)}"></td><td><input class="reasoninput" maxlength="100" value="${escapeHtml(overtimeRecord.reason||'')}" data-ot-reason="${escapeHtml(member.id)}" ${window.HRDB.canEdit||!savedOt?'':'data-existing-record'} placeholder="Overtime request reason"></td></tr>`;
     }).join('')}</tbody></table></div>`;
     $('roster').querySelectorAll('[data-shift]').forEach(select=>select.onchange=()=>{
-      state.schedule[selected] ||= {};
-      state.schedule[selected][select.dataset.shift] = select.value;
-      updateAutoAttendance(selected,select.dataset.shift,select.value);
-      save(); render(); showToast('Shift and attendance updated');
+      saveShiftAssignment(select.dataset.shift,select.value);
     });
     $('roster').querySelectorAll('[data-ot-hours],[data-ot-reason]').forEach(input=>input.onchange=()=>{
       state.overtime[selected] ||= {};
@@ -126,7 +183,7 @@ function render() {
         state.overtime[selected][id].reason = reason;
       }
       if (!Number(state.overtime[selected][id].hours) && !state.overtime[selected][id].reason) delete state.overtime[selected][id];
-      save(); render(); showToast('Overtime updated');
+      submitOvertimeRequest(id);
     });
   }
 
@@ -141,10 +198,7 @@ function render() {
       return `<div class="member"><div class="membername"><div class="avatar">${initials(name)}</div><span>${escapeHtml(name)}<small class="membermeta">${escapeHtml(member.employeeCode||member.empCode||'No employee code')} · ${escapeHtml(member.designation||'')}</small></span></div><select class="quickselect" data-quick-shift="${escapeHtml(member.id)}" ${window.HRDB.canEdit||!savedShift?'':'data-existing-record'} aria-label="${escapeHtml(name)} shift">${shiftOptions.map(([value,label])=>`<option value="${value}" ${shift===value?'selected':''}>${label}</option>`).join('')}</select></div>`;
     }).join('') : '<div class="empty" style="padding:20px 5px">No employee found for that code or name.</div>';
   $('members').querySelectorAll('[data-quick-shift]').forEach(select=>select.onchange=()=>{
-    state.schedule[selected] ||= {};
-    state.schedule[selected][select.dataset.quickShift] = select.value;
-    updateAutoAttendance(selected,select.dataset.quickShift,select.value);
-    save(); render(); showToast('Shift and attendance updated');
+    saveShiftAssignment(select.dataset.quickShift,select.value);
   });
 }
 function csvCell(value) {

@@ -1,0 +1,78 @@
+{
+  "name": "bv-mining-solution-hrm",
+  "version": "1.0.0",
+  "description": "BV Mining Solution HRM - Test Suite",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:ui": "vitest --ui",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:headed": "playwright test --headed",
+    "test:all": "npm run test && npm run test:e2e",
+    "lint": "eslint . --ext .js",
+    "prepare": "husky install"
+  },
+  "keywords": [
+    "hrm",
+    "mining",
+    "supabase",
+    "offline-first"
+  ],
+  "author": "BV Mining Solution",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@playwright/test": "^1.45.0",
+    "@supabase/supabase-js": "^2.39.0",
+    "@vitest/coverage-v8": "^1.6.0",
+    "@vitest/ui": "^1.6.0",
+    "eslint": "^8.57.0",
+    "husky": "^9.0.0",
+    "jsdom": "^24.0.0",
+    "msw": "^2.3.0",
+    "vitest": "^1.6.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "vitest": {
+    "environment": "jsdom",
+    "globals": true,
+    "setupFiles": [
+      "tests/setup/global-setup.js"
+    ],
+    "include": [
+      "tests/unit/**/*.test.js"
+    ],
+    "exclude": [
+      "tests/e2e/**",
+      "node_modules/**",
+      "dist/**"
+    ],
+    "coverage": {
+      "provider": "v8",
+      "reporter": [
+        "text",
+        "json",
+        "html",
+        "lcov"
+      ],
+      "exclude": [
+        "tests/**",
+        "assets/**",
+        "*.config.js",
+        "*.html"
+      ],
+      "thresholds": {
+        "lines": 50,
+        "functions": 50,
+        "branches": 40,
+        "statements": 50
+      }
+    },
+    "testTimeout": 10000,
+    "hookTimeout": 10000
+  }
+}

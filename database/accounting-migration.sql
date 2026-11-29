@@ -108,6 +108,18 @@ create table if not exists public.payroll_records (
   ),
   unique(employee_id, pay_period)
 );
+alter table public.payroll_records
+  add column if not exists designation text not null default '',
+  add column if not exists work_days integer not null default 0 check (work_days >= 0),
+  add column if not exists present_days integer not null default 0 check (present_days >= 0),
+  add column if not exists lop_days integer not null default 0 check (lop_days >= 0),
+  add column if not exists payable_days integer not null default 0 check (payable_days >= 0),
+  add column if not exists paid_wage numeric(14,2) not null default 0 check (paid_wage >= 0),
+  add column if not exists basic_wages numeric(14,2) not null default 0 check (basic_wages >= 0),
+  add column if not exists gross_salary numeric(14,2) not null default 0 check (gross_salary >= 0),
+  add column if not exists pf_amount numeric(14,2) not null default 0 check (pf_amount >= 0),
+  add column if not exists pt_amount numeric(14,2) not null default 0 check (pt_amount >= 0),
+  add column if not exists advance_amount numeric(14,2) not null default 0 check (advance_amount >= 0);
 create index if not exists payroll_records_period_idx on public.payroll_records(pay_period desc);
 create index if not exists payroll_records_status_idx on public.payroll_records(payment_status, pay_period desc);
 
