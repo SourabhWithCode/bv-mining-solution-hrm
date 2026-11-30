@@ -18,6 +18,7 @@ const assignablePages = [
   "ppe_issue_records",
   "stock_returns",
   "reports",
+  "accounting",
 ];
 const rolePages: Record<string, string[]> = {
   admin: [...assignablePages, "audit_log", "user_management"],
@@ -40,9 +41,10 @@ function pageAccess(
     return Object.fromEntries(allowed.map((key) => [key, true]));
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const requested = input as Record<string, unknown>;
+  const adminOnly = ["audit_log", "user_management"];
   if (
     Object.keys(requested).some(
-      (key) => requested[key] === true && !allowed.includes(key),
+      (key) => requested[key] === true && !allowed.includes(key) && !(role !== "admin" && adminOnly.includes(key)),
     )
   )
     return null;

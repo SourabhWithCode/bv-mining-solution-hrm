@@ -8,6 +8,7 @@
   const editForm = document.getElementById('editUserForm');
   const editFeedback = document.getElementById('editFeedback');
   const saveButton = document.getElementById('saveUser');
+  const loginBlockRows=document.getElementById('loginBlockRows'),loginBlockFeedback=document.getElementById('loginBlockFeedback');
   const roleName = { admin: 'Admin', hr: 'HR', accountant: 'Accountant', store: 'Store', mechanical: 'Mechanical', mine_mate: 'Mine Mate', foreman: 'Foreman', project_manager: 'Project Manager', assistant_project_manager: 'Assistant Project Manager', director:'Director' };
   const roles = ['admin','hr','accountant','store','mechanical','mine_mate','foreman','project_manager','assistant_project_manager','director'];
   const pages = [
@@ -28,14 +29,14 @@
     const isAdmin=role==='admin';const selected=new Set(selectedKeys(access,role));
     container.replaceChildren();
     pages.forEach(([key,label,allowed])=>{
-      const roleRestricted=key==='accounting'&&!allowed.includes(role);const canGrant=isAdmin||(!adminOnlyPages.has(key)&&!roleRestricted);const item=document.createElement('label');item.className=`access-option${canGrant?'':' unavailable'}`;
-      const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.name='pageAccess';checkbox.value=key;checkbox.checked=isAdmin||selected.has(key);checkbox.disabled=isAdmin||!canGrant||key==='dashboard';
+      const canGrant=isAdmin||!adminOnlyPages.has(key);const item=document.createElement('label');item.className=`access-option${canGrant?'':' unavailable'}`;
+      const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.name='pageAccess';checkbox.value=key;checkbox.checked=isAdmin||(canGrant&&selected.has(key));checkbox.disabled=isAdmin||!canGrant||key==='dashboard';
       const text=document.createElement('span');text.textContent=label;
-      item.append(checkbox,text);if(!canGrant){const hint=document.createElement('small');hint.textContent=roleRestricted?'Restricted to Admin, HR, Accountant, and Director':'Admin only';item.append(hint)}container.append(item);
+      item.append(checkbox,text);if(!canGrant){const hint=document.createElement('small');hint.textContent='Admin only';item.append(hint)}container.append(item);
     });
     const note=document.createElement('p');note.className='access-note';note.textContent=isAdmin?'Admin has full access to every page.':'Choose any page for this user. Dashboard access is always on; Audit Log and User Management are Admin only.';container.append(note);
   }
-  const collectAccess=(container,role)=>role==='admin'?Object.fromEntries(pages.map(([key])=>[key,true])):Object.fromEntries([...container.querySelectorAll('input[name="pageAccess"]:checked')].map(input=>[input.value,true]));
+  const collectAccess=(container,role)=>role==='admin'?Object.fromEntries(pages.map(([key])=>[key,true])):Object.fromEntries([...container.querySelectorAll('input[name="pageAccess"]:checked')].filter(input=>!adminOnlyPages.has(input.value)).map(input=>[input.value,true]));
   const accessSummary=(user)=>user.role==='admin'?'Full access':selectedKeys(user.page_access,user.role).map(key=>pages.find(page=>page[0]===key)?.[1]).filter(Boolean).join(', ')||'Dashboard only';
   const sameAccess=(left,right)=>JSON.stringify(Object.keys(left||{}).filter(key=>left[key]===true).sort())===JSON.stringify(Object.keys(right||{}).filter(key=>right[key]===true).sort());
 
@@ -55,6 +56,21 @@
       throw new Error(detail);
     }
     return data;
+  }
+
+  async function invokeLoginSecurity(body){
+    const{data,error}=await client.functions.invoke('login-security',{body});
+    if(error){let detail=error.message;try{const response=await error.context.json();if(response?.error)detail=response.error}catch{}throw new Error(detail)}
+    return data;
+  }
+
+  async function loadLoginBlocks(){
+    loginBlockRows.innerHTML='<tr><td class="empty" colspan="5">Loading blocked logins…</td></tr>';
+    try{
+      const{lockouts=[]}=await invokeLoginSecurity({action:'listBlocked'});loginBlockRows.replaceChildren();
+      if(!lockouts.length){const row=document.createElement('tr'),cell=addCell(row,'No blocked login requests.');cell.colSpan=5;cell.className='empty';loginBlockRows.append(row);loginBlockFeedback.textContent='';return}
+      lockouts.forEach(item=>{const row=document.createElement('tr');addCell(row,item.email);addCell(row,item.admin_locked?'Admin unblock required':'Temporary 2-minute block');addCell(row,String(item.failed_attempts||0));addCell(row,item.admin_locked?'Until Admin unblocks':item.blocked_until?new Date(item.blocked_until).toLocaleString():'—');const action=document.createElement('td'),button=document.createElement('button');button.type='button';button.className='row-action';button.textContent='Unblock';button.addEventListener('click',async()=>{button.disabled=true;button.textContent='Unblocking…';try{await invokeLoginSecurity({action:'unblock',email:item.email});loginBlockFeedback.textContent=`Unblocked ${item.email}.`;loginBlockFeedback.classList.remove('error');await loadLoginBlocks()}catch(error){button.disabled=false;button.textContent='Unblock';loginBlockFeedback.textContent=error.message||'Could not unblock this account.';loginBlockFeedback.classList.add('error')}});action.append(button);row.append(action);loginBlockRows.append(row)});
+    }catch(error){loginBlockRows.replaceChildren();const row=document.createElement('tr'),cell=addCell(row,`Could not load blocked logins: ${error.message}`);cell.colSpan=5;cell.className='empty';loginBlockRows.append(row)}
   }
 
   function addCell(row, value) {
@@ -222,6 +238,8 @@
   document.getElementById('editRole').addEventListener('change',event=>renderAccessOptions(document.getElementById('editPageAccessOptions'),event.target.value,defaultAccess(event.target.value)));
   dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
   document.getElementById('refreshUsers').addEventListener('click', loadUsers);
+  document.getElementById('refreshLoginBlocks').addEventListener('click',loadLoginBlocks);
   renderAccessOptions(document.getElementById('createPageAccessOptions'),document.getElementById('role').value,defaultAccess(document.getElementById('role').value));
   loadUsers();
+  loadLoginBlocks();
 })();

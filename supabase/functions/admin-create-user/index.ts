@@ -1,12 +1,12 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders, isAllowedOrigin } from '../_shared/cors.ts';
 const json=(req:Request,body:Record<string,unknown>,status=200)=>new Response(JSON.stringify(body),{status,headers:{...corsHeaders(req),'Content-Type':'application/json'}});
-const assignablePages=['dashboard','employee_records','employees_data','shift_board','mining_report','attendance','monthly_attendance','leave','stock_management','ppe_issue_records','stock_returns','reports'];
+const assignablePages=['dashboard','employee_records','employees_data','shift_board','mining_report','attendance','monthly_attendance','leave','stock_management','ppe_issue_records','stock_returns','reports','accounting'];
 const rolePages:Record<string,string[]>={admin:[...assignablePages,'audit_log','user_management'],hr:assignablePages,accountant:assignablePages,store:assignablePages,mechanical:assignablePages,mine_mate:assignablePages,foreman:assignablePages,project_manager:assignablePages,assistant_project_manager:assignablePages,director:assignablePages};
 function pageAccess(input:unknown,role:string):Record<string,boolean>|null{
   const allowed=rolePages[role]||[];if(input===undefined)return Object.fromEntries(allowed.map(key=>[key,true]));
   if(!input||typeof input!=='object'||Array.isArray(input))return null;
-  const requested=input as Record<string,unknown>;if(Object.keys(requested).some(key=>requested[key]===true&&!allowed.includes(key)))return null;
+  const requested=input as Record<string,unknown>,adminOnly=['audit_log','user_management'];if(Object.keys(requested).some(key=>requested[key]===true&&!allowed.includes(key)&&!(role!=='admin'&&adminOnly.includes(key))))return null;
   return Object.fromEntries(allowed.filter(key=>key==='dashboard'||requested[key]===true).map(key=>[key,true]));
 }
 

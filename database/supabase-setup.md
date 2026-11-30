@@ -28,6 +28,10 @@ In the Supabase project, open **SQL Editor** and run the files in this order:
 20. [pending-accounting-no-account-migration.sql](pending-accounting-no-account-migration.sql) after [accounting-migration.sql](accounting-migration.sql), so pending income and expenses can be saved without selecting a cash/bank account.
 21. [payroll-register-fields-migration.sql](payroll-register-fields-migration.sql) after [accounting-migration.sql](accounting-migration.sql), to add the detailed attendance and wage columns to existing payroll records.
 22. [mining-report-manpower-fields-migration.sql](mining-report-manpower-fields-migration.sql) after [mining-reports-migration.sql](mining-reports-migration.sql), to add operator, manpower, and mechanic name fields and reload the Supabase schema cache.
+23. [payroll-attendance-access-migration.sql](payroll-attendance-access-migration.sql) after [security-audit-hardening-migration.sql](security-audit-hardening-migration.sql), so users with Accounting page access can load the shift and attendance records needed for payroll day calculations.
+24. [payroll-advance-migration.sql](payroll-advance-migration.sql) after [accounting-migration.sql](accounting-migration.sql), to link Salary Advance expenses to an employee for automatic payroll deduction.
+25. [login-lockout-migration.sql](login-lockout-migration.sql) to create the server-only login lockout counter used by the login security function.
+26. [accounting-page-access-migration.sql](accounting-page-access-migration.sql) after [accounting-migration.sql](accounting-migration.sql) and [user-page-access-migration.sql](user-page-access-migration.sql), so Accounting page reads follow Admin-assigned page access independently of job role.
 
 If this is an older project with the earlier employee schema, run [supabase-employee-fields-migration.sql](supabase-employee-fields-migration.sql) before the app updates file.
 
@@ -56,16 +60,17 @@ The Accounting Dashboard, Payroll & Payslips, and Financial Reports pages share 
 
 ## 3. Enable admin-only account management
 
-The **User management** link appears only for administrators. The page is also blocked for every other role. Deploy both Edge Functions with JWT verification enabled:
+The **User management** link appears only for administrators. The page is also blocked for every other role. Deploy both account-management Edge Functions with JWT verification enabled:
 
 - [admin-create-user/index.ts](../supabase/functions/admin-create-user/index.ts), function name `admin-create-user`, creates accounts and assigns an initial role.
 - [admin-manage-user/index.ts](../supabase/functions/admin-manage-user/index.ts), function name `admin-manage-user`, edits a user's name, designation, and role, or deletes that Auth account. It prevents deleting/demoting the last administrator and prevents an administrator from deleting or demoting their own account.
+- [login-security/index.ts](../supabase/functions/login-security/index.ts), function name `login-security`, validates sign-in attempts, applies temporary/permanent lockouts, and lets Admins view and unblock accounts. Deploy it with JWT verification disabled (the function checks passwords through Supabase Auth and manually verifies Admin sessions for management actions). The supplied [config.toml](../supabase/config.toml) sets this for CLI deployment.
 
 Deploy them from the Supabase Dashboard's **Edge Functions** editor or with the Supabase CLI. Both functions verify the signed-in caller's admin role before using Supabase Auth's server-only admin API. They rely on Supabase's server-side project secrets; never copy a secret/service-role key into the website. Deploy the current versions of both functions to enable saving individual page access when creating or editing accounts.
 
 Set the Edge Function secret `APP_ALLOWED_ORIGINS` to a comma-separated list of exact website origins (scheme + host, no path), for example `https://sourabhwithcode.github.io,https://YOUR-NETLIFY-SITE.netlify.app,http://localhost:8000`. Include each real production/custom domain and any local development origin you use. The code has GitHub Pages and localhost defaults when the secret is unset. CORS is an origin boundary, not a replacement for the functions' authentication and Admin role checks.
 
-After deploying both functions, redeploy the static website. Deploy the updated function files again whenever you add or rename an access role. Account changes are also recorded in the audit trail. Admins can create accounts and set their temporary password (6–12 characters), edit user profiles and roles, or delete accounts from **User management**. Login email is shown read-only in the edit form; change it through Supabase Auth if needed.
+After deploying all three functions, redeploy the static website. Deploy the updated function files again whenever you add or rename an access role. Account changes are also recorded in the audit trail. Admins can create accounts and set their temporary password (6–12 characters), edit user profiles and roles, or delete accounts from **User management**. Login email is shown read-only in the edit form; change it through Supabase Auth if needed. Login protection blocks three incorrect passwords for two minutes; after that expires, two further incorrect attempts block the account until an Admin unblocks it in **Blocked login requests**.
 
 ## 4. Project connection settings
 

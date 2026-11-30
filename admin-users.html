@@ -31,6 +31,11 @@
         </form>
       </article>
       <article class="panel users-panel">
+        <div class="head rowhead"><div><h2>Blocked login requests</h2><p>Three wrong passwords trigger a 2-minute block. After that, two more wrong passwords require an Admin unblock.</p></div><button class="secondary" id="refreshLoginBlocks" type="button">Refresh blocks</button></div>
+        <div class="feedback" id="loginBlockFeedback" role="status" aria-live="polite"></div>
+        <div class="tablewrap"><table><thead><tr><th>Login email</th><th>Block type</th><th>Failed attempts</th><th>Blocked until</th><th>Action</th></tr></thead><tbody id="loginBlockRows"><tr><td class="empty" colspan="5">Loading blocked logins…</td></tr></tbody></table></div>
+      </article>
+      <article class="panel users-panel">
         <div class="head rowhead"><div><h2>Application users</h2><p>Role and page access are managed separately.</p></div><button class="secondary" id="refreshUsers" type="button">Refresh</button></div>
         <div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Designation</th><th>Role</th><th>Page access</th><th>Created</th><th>Actions</th></tr></thead><tbody id="userRows"><tr><td class="empty" colspan="7">Loading users…</td></tr></tbody></table></div>
       </article>
