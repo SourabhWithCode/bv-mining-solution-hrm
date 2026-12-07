@@ -126,8 +126,8 @@ Deno.serve(async (req) => {
   }
   const action = typeof input.action === "string" ? input.action : "";
   const userId = typeof input.userId === "string" ? input.userId : "";
-  if (!["update", "delete"].includes(action))
-    return respond({ error: "Choose update or delete." }, 400);
+  if (!["update", "delete", "setPassword"].includes(action))
+    return respond({ error: "Choose update, delete, or setPassword." }, 400);
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
       userId,
@@ -137,6 +137,14 @@ Deno.serve(async (req) => {
   }
   if (action === "delete" && userId === userData.user.id)
     return respond({ error: "You cannot delete your own account here." }, 400);
+  if (action === "setPassword" && userId === userData.user.id)
+    return respond({ error: "Use Change my password for your own account." }, 400);
+
+  if (action === "setPassword") {
+    const password = typeof input.password === "string" ? input.password : "";
+    if (password.length < 6 || password.length > 12)
+      return respond({ error: "Password must be 6 to 12 characters." }, 400);
+  }
 
   const admin = createClient(url, secret, {
     global: { headers: { "x-audit-actor-id": userData.user.id } },
@@ -153,6 +161,33 @@ Deno.serve(async (req) => {
       500,
     );
   if (!target) return respond({ error: "Application user not found." }, 404);
+
+  if (action === "setPassword") {
+    const password = input.password as string;
+    const { error: passwordError } = await admin.auth.admin.updateUserById(
+      userId,
+      { password },
+    );
+    if (passwordError) return respond({ error: passwordError.message }, 400);
+
+    const { error: sessionError } = await admin
+      .from("active_device_sessions")
+      .update({ is_active: false, updated_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .eq("is_active", true);
+    const sessionInvalidated = !sessionError;
+    if (sessionError)
+      console.error("Could not invalidate app session after password reset:", sessionError);
+    return respond({
+      id: userId,
+      email: target.email,
+      passwordUpdated: true,
+      sessionInvalidated,
+      sessionInvalidationWarning: sessionError
+        ? "The password was changed, but the active app session could not be invalidated. Apply the device-session hardening migration."
+        : "",
+    });
+  }
 
   if (action === "delete") {
     if (target.role === "admin") {

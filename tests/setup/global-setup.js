@@ -184,7 +184,15 @@ global.File = dom.window.File;
 global.Blob = dom.window.Blob;
 global.FileReader = dom.window.FileReader;
 global.URL = dom.window.URL;
-global.crypto = dom.window.crypto;
+// Node.js 20+ exposes Web Crypto through a read-only global getter. Keep that
+// native implementation instead of replacing it with jsdom's limited object.
+if (!globalThis.crypto) {
+  Object.defineProperty(globalThis, 'crypto', {
+    value: dom.window.crypto,
+    configurable: true,
+    writable: true,
+  });
+}
 global.Intl = dom.window.Intl;
 
 // Mock Supabase client globally

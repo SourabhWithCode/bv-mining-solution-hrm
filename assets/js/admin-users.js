@@ -8,6 +8,11 @@
   const editForm = document.getElementById('editUserForm');
   const editFeedback = document.getElementById('editFeedback');
   const saveButton = document.getElementById('saveUser');
+  const resetPasswordDialog = document.getElementById('resetPasswordDialog');
+  const resetPasswordForm = document.getElementById('resetPasswordForm');
+  const resetPasswordFeedback = document.getElementById('resetPasswordFeedback');
+  const resetPasswordButton = document.getElementById('resetPasswordButton');
+  const changeAdminPasswordForm=document.getElementById('changeAdminPasswordForm'),changeAdminPasswordButton=document.getElementById('changeAdminPasswordButton'),changeAdminPasswordFeedback=document.getElementById('changeAdminPasswordFeedback');
   const loginBlockRows=document.getElementById('loginBlockRows'),loginBlockFeedback=document.getElementById('loginBlockFeedback');
   const roleName = { admin: 'Admin', hr: 'HR', accountant: 'Accountant', store: 'Store', mechanical: 'Mechanical', mine_mate: 'Mine Mate', foreman: 'Foreman', project_manager: 'Project Manager', assistant_project_manager: 'Assistant Project Manager', director:'Director' };
   const roles = ['admin','hr','accountant','store','mechanical','mine_mate','foreman','project_manager','assistant_project_manager','director'];
@@ -92,6 +97,15 @@
     document.getElementById('editFullName').focus();
   }
 
+  function showPasswordReset(user) {
+    document.getElementById('resetPasswordUserId').value = user.id;
+    document.getElementById('resetPasswordUser').textContent = `${user.full_name || user.email} (${user.email})`;
+    resetPasswordForm.reset();
+    setMessage(resetPasswordFeedback, '');
+    resetPasswordDialog.showModal();
+    document.getElementById('resetNewPassword').focus();
+  }
+
   async function loadUsers() {
     rows.innerHTML = '<tr><td class="empty" colspan="7">Loading users…</td></tr>';
     const { data, error } = await client.from('user_profiles')
@@ -139,6 +153,14 @@
       edit.textContent = 'Edit';
       edit.setAttribute('aria-label', `Edit ${user.full_name || user.email}`);
       edit.addEventListener('click', () => showEdit(user));
+      const resetPassword = document.createElement('button');
+      resetPassword.type = 'button';
+      resetPassword.className = 'row-action';
+      resetPassword.textContent = 'Set password';
+      resetPassword.disabled = user.id === currentUserId;
+      resetPassword.title = resetPassword.disabled ? 'Use Change my password for your own account.' : 'Set a temporary password for this user';
+      resetPassword.setAttribute('aria-label', `Set password for ${user.full_name || user.email}`);
+      resetPassword.addEventListener('click', () => showPasswordReset(user));
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'row-action danger';
@@ -147,11 +169,44 @@
       remove.title = remove.disabled ? 'You cannot delete your own account here.' : 'Delete this application account';
       remove.setAttribute('aria-label', `Delete ${user.full_name || user.email}`);
       remove.addEventListener('click', () => deleteUser(user, remove));
-      actions.append(edit, remove);
+      actions.append(edit, resetPassword, remove);
       row.append(actions);
       rows.append(row);
     });
   }
+
+  resetPasswordForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    setMessage(resetPasswordFeedback, '');
+    const password = document.getElementById('resetNewPassword').value;
+    const confirmation = document.getElementById('resetConfirmPassword').value;
+    if (password.length < 6 || password.length > 12) {
+      setMessage(resetPasswordFeedback, 'Password must be 6 to 12 characters.', true);
+      return;
+    }
+    if (password !== confirmation) {
+      setMessage(resetPasswordFeedback, 'Password and confirmation do not match.', true);
+      return;
+    }
+    resetPasswordButton.disabled = true;
+    resetPasswordButton.textContent = 'Setting password…';
+    try {
+      const result = await invokeManager({
+        action: 'setPassword',
+        userId: document.getElementById('resetPasswordUserId').value,
+        password,
+      });
+      resetPasswordForm.reset();
+      resetPasswordDialog.close();
+      const sessionNotice = result.sessionInvalidationWarning ? ` ${result.sessionInvalidationWarning}` : '';
+      setMessage(feedback, `Password updated for ${result.email}. Share the new password securely.${sessionNotice}`);
+    } catch (error) {
+      setMessage(resetPasswordFeedback, error.message || 'Could not set this password.', true);
+    } finally {
+      resetPasswordButton.disabled = false;
+      resetPasswordButton.textContent = 'Set new password';
+    }
+  });
 
   async function deleteUser(user, button) {
     const label = user.full_name ? `${user.full_name} (${user.email})` : user.email;
@@ -203,6 +258,26 @@
     }
   });
 
+  changeAdminPasswordForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    setMessage(changeAdminPasswordFeedback,'');
+    if(window.HRDB.role!=='admin'){setMessage(changeAdminPasswordFeedback,'Only Admin can change this password.',true);return}
+    const currentPassword=document.getElementById('currentAdminPassword').value;
+    const newPassword=document.getElementById('newAdminPassword').value;
+    const confirmPassword=document.getElementById('confirmAdminPassword').value;
+    if(newPassword.length<6||newPassword.length>12){setMessage(changeAdminPasswordFeedback,'New password must be 6 to 12 characters.',true);return}
+    if(newPassword!==confirmPassword){setMessage(changeAdminPasswordFeedback,'New password and confirmation do not match.',true);return}
+    if(newPassword===currentPassword){setMessage(changeAdminPasswordFeedback,'Choose a new password different from the current one.',true);return}
+    changeAdminPasswordButton.disabled=true;changeAdminPasswordButton.textContent='Changing password…';
+    try{
+      const{error}=await client.auth.updateUser({password:newPassword,current_password:currentPassword});
+      if(error)throw error;
+      changeAdminPasswordForm.reset();
+      setMessage(changeAdminPasswordFeedback,'Your password has been changed successfully.');
+    }catch(error){setMessage(changeAdminPasswordFeedback,error.message||'Could not change the password. Verify your current password and try again.',true)}
+    finally{changeAdminPasswordButton.disabled=false;changeAdminPasswordButton.textContent='Change password'}
+  });
+
   editForm.addEventListener('submit', async event => {
     event.preventDefault();
     setMessage(editFeedback, '');
@@ -234,9 +309,11 @@
   });
 
   document.getElementById('cancelEdit').addEventListener('click', () => dialog.close());
+  document.getElementById('cancelPasswordReset').addEventListener('click', () => resetPasswordDialog.close());
   document.getElementById('role').addEventListener('change',event=>renderAccessOptions(document.getElementById('createPageAccessOptions'),event.target.value,defaultAccess(event.target.value)));
   document.getElementById('editRole').addEventListener('change',event=>renderAccessOptions(document.getElementById('editPageAccessOptions'),event.target.value,defaultAccess(event.target.value)));
   dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+  resetPasswordDialog.addEventListener('click', event => { if (event.target === resetPasswordDialog) resetPasswordDialog.close(); });
   document.getElementById('refreshUsers').addEventListener('click', loadUsers);
   document.getElementById('refreshLoginBlocks').addEventListener('click',loadLoginBlocks);
   renderAccessOptions(document.getElementById('createPageAccessOptions'),document.getElementById('role').value,defaultAccess(document.getElementById('role').value));

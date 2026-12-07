@@ -30,6 +30,17 @@
           <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
         </form>
       </article>
+      <article class="panel">
+        <div class="head"><h2>Change my password</h2><p>Admin only. Enter your current password to set a new one for this account.</p></div>
+        <form id="changeAdminPasswordForm" class="body">
+          <label class="label" for="currentAdminPassword">Current password</label><input class="field" id="currentAdminPassword" name="currentPassword" type="password" autocomplete="current-password" required>
+          <label class="label" for="newAdminPassword">New password</label><input class="field" id="newAdminPassword" name="newPassword" type="password" autocomplete="new-password" minlength="6" maxlength="12" required>
+          <label class="label" for="confirmAdminPassword">Confirm new password</label><input class="field" id="confirmAdminPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="6" maxlength="12" required>
+          <small class="hint">Use 6 to 12 characters. Choose a password you do not use elsewhere.</small>
+          <button class="primary" id="changeAdminPasswordButton" type="submit">Change password</button>
+          <div class="feedback" id="changeAdminPasswordFeedback" role="status" aria-live="polite"></div>
+        </form>
+      </article>
       <article class="panel users-panel">
         <div class="head rowhead"><div><h2>Blocked login requests</h2><p>Three wrong passwords trigger a 2-minute block. After that, two more wrong passwords require an Admin unblock.</p></div><button class="secondary" id="refreshLoginBlocks" type="button">Refresh blocks</button></div>
         <div class="feedback" id="loginBlockFeedback" role="status" aria-live="polite"></div>
@@ -51,6 +62,17 @@
         <fieldset class="access-fieldset"><legend>Page access</legend><p class="access-help">Select any pages this user can open. Admin has full access.</p><div class="access-options" id="editPageAccessOptions"></div></fieldset>
         <div class="dialog-actions"><button class="secondary" id="cancelEdit" type="button">Cancel</button><button class="primary dialog-save" id="saveUser" type="submit">Save changes</button></div>
         <div class="dialog-feedback" id="editFeedback" role="status" aria-live="polite"></div>
+      </form>
+    </dialog>
+    <dialog class="edit-dialog" id="resetPasswordDialog" aria-labelledby="resetPasswordTitle">
+      <form id="resetPasswordForm" class="body">
+        <div class="head dialog-head"><h2 id="resetPasswordTitle">Set a new password</h2><p>For <strong id="resetPasswordUser"></strong>. This action is restricted to Admin.</p></div>
+        <input type="hidden" id="resetPasswordUserId">
+        <label class="label" for="resetNewPassword">New password</label><input class="field" id="resetNewPassword" name="newPassword" type="password" autocomplete="new-password" minlength="6" maxlength="12" required>
+        <label class="label" for="resetConfirmPassword">Confirm new password</label><input class="field" id="resetConfirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="6" maxlength="12" required>
+        <small class="hint">Use 6 to 12 characters. Share the new password with the user securely.</small>
+        <div class="dialog-actions"><button class="secondary" id="cancelPasswordReset" type="button">Cancel</button><button class="primary dialog-save" id="resetPasswordButton" type="submit">Set new password</button></div>
+        <div class="dialog-feedback" id="resetPasswordFeedback" role="status" aria-live="polite"></div>
       </form>
     </dialog>
   </main>
